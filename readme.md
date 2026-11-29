@@ -1,0 +1,1 @@
+This is a core concept behind LLM , PDF tools, MCP, AI Assistants, AI Agents, and modern RAG applications
