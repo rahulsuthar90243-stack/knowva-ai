@@ -1,0 +1,18 @@
+# added dockerfile for createing docker image of backend
+
+FROM node
+
+ENV MONGODB_USERNAME=admin \
+    MONGODB_PASSWORD=qwerty
+
+RUN mkdir -p Backend
+
+WORKDIR /Backend
+
+COPY package*.json ./
+RUN npm install
+
+COPY . .
+
+CMD ["node", "server.js"]
+
