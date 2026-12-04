@@ -1,5 +1,6 @@
 import express from "express";
 import connectDB from "./src/dataBase/db.js";
+import { vectorDB } from "./src/dataBase/vector.db.js";
 import "dotenv/config";
 import app from "./app.ts"
 
@@ -12,8 +13,10 @@ const startServer = async () => {
     if (!process.env.MONGODB_URL) {
       throw new Error("MONGO_URI is not defined");
     }
+    
 
     await connectDB();
+    await vectorDB();
 
     app.get("/", (req, res) => {
       res.send("AI Knowledge Assistant API is running")
