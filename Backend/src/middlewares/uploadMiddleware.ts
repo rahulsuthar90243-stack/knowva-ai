@@ -23,11 +23,7 @@ const storage = multer.diskStorage({
 });
 
 // Validate uploaded file type
-const fileFilter: multer.Options["fileFilter"] = (
-  _req,
-  file,
-  cb
-) => {
+const fileFilter: multer.Options["fileFilter"] = ( _req, file, cb) => {
   const allowedExtensions = [".pdf", ".docx", ".txt"];
 
   const extension = path.extname(file.originalname).toLowerCase();
