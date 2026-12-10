@@ -1,13 +1,11 @@
 
 import path from "path";
-import fs from "fs/promises";
 import DocumentModel from "../models/document.model.ts";
 import { extractDocumentText } from "../servers/documentExtractor.ts";
 import type { Request, Response } from "express";
 import generateEmbedding from "../servers/embeddingGenerator.ts";
-import cosineSimilarity from "./cosineSimilarity.ts";
-import generateContent from "../servers/generateContent.ts";
-import upsertDocuments from "../servers/vector.service.js";
+import { upsertDocuments } from "../servers/vector.service.js";
+
 
 type SupportedFileType = "pdf" | "docx" | "txt";
 
@@ -22,7 +20,6 @@ type UploadRequest = Request & {
 };
 
 const MAX_CHUNK_LENGTH = 1000;
-const TOP_K = 3;
 const ALLOWED_TYPES: SupportedFileType[] = ["pdf", "docx", "txt"];
 
 const chunkText = (text: string): string[] => {
@@ -48,23 +45,16 @@ const chunkText = (text: string): string[] => {
   return chunks;
 };
 
-export const uploadDocument = async (
-  req: UploadRequest,
-  res: Response
-): Promise<void> => {
+export const uploadDocument = async (req: UploadRequest, res: Response ): Promise<void> => {
 
   const file = req.file;
 
   try {
-    const question = req.body?.question?.toString().trim();
-
-    if (!question) {
-      res.status(400).json({ success: false, message: "Please ask a question" });
-      return;
-    }
-
-    if (!file) {
-      res.status(400).json({ success: false, message: "Please upload a document" });
+      if (!file) {
+      res.status(400).json({
+        success: false,
+        message: "The uploaded file is empty. Please choose a PDF that contains data.",
+      });
       return;
     }
 
@@ -93,19 +83,15 @@ export const uploadDocument = async (
 
     const chunkedText = chunkText(extractedText);
 
-    // Generate embeddings in parallel
-    const [chunkEmbeddings, questionEmbedding] = await Promise.all([
-      Promise.all(
-        chunkedText.map(async (text) => ({
-          text,
-          embedding: await generateEmbedding(text),
-        }))
-      ),
-      generateEmbedding(question),
-    ]);
+    const chunkEmbeddings = await Promise.all(
+      chunkedText.map(async (text) => ({
+        text,
+        embedding: await generateEmbedding(text),
+      }))
+    );
 
     // store embadding in vectorDB (Qdrant)
-    upsertDocuments(chunkEmbeddings);
+    await upsertDocuments(chunkEmbeddings);
 
     // Save document (including embeddings so you can reuse them later)
     const document = await DocumentModel.create({
@@ -118,26 +104,10 @@ export const uploadDocument = async (
       // chunkEmbeddings, // add this field to your schema if you want to cache them
     });
 
-    // Rank chunks by similarity and take the top K
-    const topChunks = chunkEmbeddings
-      .map((item) => ({
-        text: item.text,
-        score: cosineSimilarity(questionEmbedding, item.embedding),
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, TOP_K);
-
-    const context = topChunks.map((c) => c.text).join("\n\n---\n\n");
-
-    // await is essential here
-    const answer = await generateContent(context, question);
-    console.log("Answer generated:", answer);
-
     res.status(200).json({
       success: true,
       message: "Document processed successfully",
       documentId: document._id,
-      answer,
     });
   } catch (error) {
     console.error("Document upload error:", error);
@@ -152,11 +122,177 @@ export const uploadDocument = async (
 };
 
 
+export const getAllFiles = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const page = Math.max(parseInt(req.query.page as string) || 1, 1);
+    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+
+    const [files, total] = await Promise.all([
+      DocumentModel.find()
+        .select("_id originalName fileType fileSize chunkedTextLength createdAt")
+        .sort({ createdAt: -1 })
+        .lean(),
+      DocumentModel.countDocuments(),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      total,
+      files
+    });
+  } catch (error) {
+    console.error("Get all files error:", error);
+    res.status(500).json({ success: false, message: "Failed to fetch files" });
+  }
+};
 
 
 
 
 
+// import path from "path";
+// import DocumentModel from "../models/document.model.ts";
+// import { extractDocumentText } from "../servers/documentExtractor.ts";
+// import type { Request, Response } from "express";
+// import generateEmbedding from "../servers/embeddingGenerator.ts";
+// import { upsertDocuments } from "../servers/vector.service.js";
+
+
+// type SupportedFileType = "pdf" | "docx" | "txt";
+
+// type UploadedFile = {
+//   originalname: string;
+//   path: string;
+//   size: number;
+// };
+
+// type UploadRequest = Request & {
+//   file?: UploadedFile;
+// };
+
+// const MAX_CHUNK_LENGTH = 1000;
+// const ALLOWED_TYPES: SupportedFileType[] = ["pdf", "docx", "txt"];
+
+// const chunkText = (text: string): string[] => {
+//   const chunks: string[] = [];
+//   let remaining = text.trim();
+
+//   while (remaining.length > MAX_CHUNK_LENGTH) {
+//     const window = remaining.slice(0, MAX_CHUNK_LENGTH + 1);
+//     let splitAt = window.search(/\s\S*$/); // last whitespace in window
+
+//     if (splitAt <= 0) {
+//       splitAt = MAX_CHUNK_LENGTH; // no whitespace found: hard split
+//     }
+
+//     chunks.push(remaining.slice(0, splitAt).trim());
+//     remaining = remaining.slice(splitAt).trim();
+//   }
+
+//   if (remaining) {
+//     chunks.push(remaining);
+//   }
+
+//   return chunks;
+// };
+
+// export const uploadDocument = async (req: UploadRequest, res: Response ): Promise<void> => {
+
+//   const file = req.file;
+
+//   try {
+//     if (!file) {
+//       res.status(400).json({ success: false, message: "Please upload a document" });
+//       return;
+//     }
+
+//     const fileType = path.extname(file.originalname).slice(1).toLowerCase();
+
+//     if (!ALLOWED_TYPES.includes(fileType as SupportedFileType)) {
+//       res.status(400).json({
+//         success: false,
+//         message: "Only PDF, DOCX and TXT files are allowed",
+//       });
+//       return;
+//     }
+
+//     const extractedText = await extractDocumentText(
+//       file.path,
+//       fileType as SupportedFileType
+//     );
+
+//     if (!extractedText?.trim()) {
+//       res.status(422).json({
+//         success: false,
+//         message: "Could not extract any text from the document",
+//       });
+//       return;
+//     }
+
+//     const chunkedText = chunkText(extractedText);
+
+//     const chunkEmbeddings = await Promise.all(
+//       chunkedText.map(async (text) => ({
+//         text,
+//         embedding: await generateEmbedding(text),
+//       }))
+//     );
+
+//     // store embadding in vectorDB (Qdrant)
+//     await upsertDocuments(chunkEmbeddings);
+
+//     // Save document (including embeddings so you can reuse them later)
+//     const document = await DocumentModel.create({
+//       originalName: file.originalname,
+//       filePath: file.path,
+//       fileType: fileType as SupportedFileType,
+//       fileSize: file.size,
+//       chunkedText,
+//       chunkedTextLength: chunkedText.length,
+//       // chunkEmbeddings, // add this field to your schema if you want to cache them
+//     });
+
+//     res.status(200).json({
+//       success: true,
+//       message: "Document processed successfully",
+//       documentId: document._id,
+//     });
+//   } catch (error) {
+//     console.error("Document upload error:", error);
+//     res.status(500).json({
+//       success: false,
+//       message: "Failed to upload and process document",
+//     });
+//   } finally {
+//     // Clean up the temp file. Remove this if you serve files from filePath later.
+//     // if (file) await fs.unlink(file.path).catch(() => {});
+//   }
+// };
+
+
+// export const getAllFiles = async (req: Request, res: Response): Promise<void> => {
+//   try {
+//     const page = Math.max(parseInt(req.query.page as string) || 1, 1);
+//     const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+
+//     const [files, total] = await Promise.all([
+//       DocumentModel.find()
+//         .select("_id originalName")
+//         .sort({ createdAt: -1 })
+//         .lean(),
+//       DocumentModel.countDocuments(),
+//     ]);
+
+//     res.status(200).json({
+//       success: true,
+//       total,
+//       files
+//     });
+//   } catch (error) {
+//     console.error("Get all files error:", error);
+//     res.status(500).json({ success: false, message: "Failed to fetch files" });
+//   }
+// };
 
 
 
