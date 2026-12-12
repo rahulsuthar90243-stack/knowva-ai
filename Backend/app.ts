@@ -1,5 +1,5 @@
 import express from "express";
-import cors from "cors";
+import cors from "cors";  
 import router from "./src/routers/documentRouter.ts";
 import UserRouter from "./src/routers/userRouter.ts";
 import chatRouter from "./src/routers/chatRouter.ts";
@@ -15,8 +15,8 @@ app.use(
 
 app.use(express.json());
 
-app.use("/api", router);
 app.use("/api", UserRouter);
+app.use("/api", router);
 app.use("/api/chats", chatRouter);
 
 export default app;
