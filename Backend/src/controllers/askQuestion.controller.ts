@@ -7,6 +7,12 @@ import generateContent from "../servers/generateContent.ts";
 
 export const askQuestion = async (req: Request, res: Response): Promise<void> => {
   try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
+
     // express.json() parses JSON request bodies as objects, for example
     // { question: "...", documentId: "..." }, not iterable arrays.
     const question = typeof req.body?.question === "string"
@@ -30,7 +36,7 @@ export const askQuestion = async (req: Request, res: Response): Promise<void> =>
     const questionEmbedding = await generateEmbedding(question);
 
     // documentId ya topic se filter karo
-    const context = await searchDocuments(questionEmbedding);
+    const context = await searchDocuments(questionEmbedding, userId);
 
     const answer = await generateContent(context, question);
 
@@ -40,3 +46,5 @@ export const askQuestion = async (req: Request, res: Response): Promise<void> =>
     res.status(500).json({ success: false, message: "Failed to generate answer" });
   }
 };
+
+
