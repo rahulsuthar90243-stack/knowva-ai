@@ -1,9 +1,12 @@
 import { Router } from "express";
-import { getUsers, addUser } from "../controllers/userController.ts";
-
+import { getProfile, getUsers, login, logout, register } from "../controllers/userController.ts";
+import { authenticated } from "../middlewares/auth.moddleware.ts";
 const UserRouter = Router();
 
-UserRouter.get("/users", getUsers);
-UserRouter.post("/user", addUser);
+UserRouter.get("/users", authenticated, getUsers);
+UserRouter.get("/auth/profile", authenticated, getProfile);
+UserRouter.post("/auth/register", register);
+UserRouter.post("/auth/login", login);
+UserRouter.post("/auth/logout", authenticated, logout);
 
 export default UserRouter;
