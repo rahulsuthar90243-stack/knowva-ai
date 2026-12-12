@@ -46,10 +46,15 @@ const chunkText = (text: string): string[] => {
 };
 
 export const uploadDocument = async (req: UploadRequest, res: Response ): Promise<void> => {
-
   const file = req.file;
+  const userId = req.userId;
 
   try {
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
+
       if (!file) {
       res.status(400).json({
         success: false,
@@ -81,6 +86,7 @@ export const uploadDocument = async (req: UploadRequest, res: Response ): Promis
       return;
     }
 
+    //convert the text into chunks
     const chunkedText = chunkText(extractedText);
 
     const chunkEmbeddings = await Promise.all(
@@ -91,10 +97,11 @@ export const uploadDocument = async (req: UploadRequest, res: Response ): Promis
     );
 
     // store embadding in vectorDB (Qdrant)
-    await upsertDocuments(chunkEmbeddings);
+    await upsertDocuments(chunkEmbeddings, userId);
 
     // Save document (including embeddings so you can reuse them later)
     const document = await DocumentModel.create({
+      userId,
       originalName: file.originalname,
       filePath: file.path,
       fileType: fileType as SupportedFileType,
@@ -124,15 +131,21 @@ export const uploadDocument = async (req: UploadRequest, res: Response ): Promis
 
 export const getAllFiles = async (req: Request, res: Response): Promise<void> => {
   try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
+
     const page = Math.max(parseInt(req.query.page as string) || 1, 1);
     const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
 
     const [files, total] = await Promise.all([
-      DocumentModel.find()
+      DocumentModel.find({ userId })
         .select("_id originalName fileType fileSize chunkedTextLength createdAt")
         .sort({ createdAt: -1 })
         .lean(),
-      DocumentModel.countDocuments(),
+      DocumentModel.countDocuments({ userId }),
     ]);
 
     res.status(200).json({
@@ -146,8 +159,32 @@ export const getAllFiles = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
+export const deleteDocument = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
 
+    const documentId = req.params.id;
+    const document = await DocumentModel.findOneAndDelete({ _id: documentId, userId });
 
+    if (!document) {
+      res.status(404).json({ success: false, message: "Document not found" });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Document deleted successfully",
+    });
+  } catch (error) {
+    console.error("Delete document error:", error);
+    res.status(500).json({ success: false, message: "Failed to delete document" });
+  }
+
+}
 
 
 // import path from "path";
