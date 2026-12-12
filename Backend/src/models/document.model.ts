@@ -2,6 +2,7 @@
 import mongoose, { Schema, Document as MongoDocument } from "mongoose";
 
 export interface IDocument extends MongoDocument {
+  userId: mongoose.Types.ObjectId;
   originalName: string;
   filePath: string;
   fileType: "pdf" | "docx" | "txt";
@@ -15,6 +16,12 @@ export interface IDocument extends MongoDocument {
 
 const documentSchema = new Schema<IDocument>(
   {
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "user",
+      required: true,
+      index: true,
+    },
     originalName: {
       type: String,
       required: true,
