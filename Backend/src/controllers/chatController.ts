@@ -4,9 +4,14 @@ import ChatModel, { type ChatMessageRole } from "../models/chat.model.ts";
 
 const isValidId = (id: string) => mongoose.Types.ObjectId.isValid(id);
 
-export const getChatHistory = async (_req: Request, res: Response): Promise<void> => {
+export const getChatHistory = async (req: Request, res: Response): Promise<void> => {
   try {
-    const chats = await ChatModel.find()
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
+    const chats = await ChatModel.find({ userId })
       .select("title updatedAt createdAt")
       .sort({ updatedAt: -1 })
       .lean();
@@ -17,9 +22,14 @@ export const getChatHistory = async (_req: Request, res: Response): Promise<void
   }
 };
 
-export const createChat = async (_req: Request, res: Response): Promise<void> => {
+export const createChat = async (req: Request, res: Response): Promise<void> => {
   try {
-    const chat = await ChatModel.create({ title: "New chat", messages: [] });
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
+    const chat = await ChatModel.create({ userId, title: "New chat", messages: [] });
     res.status(201).json({ success: true, chat });
   } catch (error) {
     console.error("Create chat error:", error);
@@ -29,11 +39,16 @@ export const createChat = async (_req: Request, res: Response): Promise<void> =>
 
 export const getChat = async (req: Request, res: Response): Promise<void> => {
   try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
     if (!isValidId(req.params.id)) {
       res.status(400).json({ success: false, message: "Invalid chat ID" });
       return;
     }
-    const chat = await ChatModel.findById(req.params.id).lean();
+    const chat = await ChatModel.findOne({ _id: req.params.id, userId }).lean();
     if (!chat) {
       res.status(404).json({ success: false, message: "Chat not found" });
       return;
@@ -47,6 +62,11 @@ export const getChat = async (req: Request, res: Response): Promise<void> => {
 
 export const saveChatMessages = async (req: Request, res: Response): Promise<void> => {
   try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
     if (!isValidId(req.params.id)) {
       res.status(400).json({ success: false, message: "Invalid chat ID" });
       return;
@@ -69,7 +89,7 @@ export const saveChatMessages = async (req: Request, res: Response): Promise<voi
       safeMessages.push({ role, content, createdAt: new Date() });
     }
 
-    const chat = await ChatModel.findById(req.params.id);
+    const chat = await ChatModel.findOne({ _id: req.params.id, userId });
     if (!chat) {
       res.status(404).json({ success: false, message: "Chat not found" });
       return;
@@ -85,5 +105,29 @@ export const saveChatMessages = async (req: Request, res: Response): Promise<voi
   } catch (error) {
     console.error("Save chat messages error:", error);
     res.status(500).json({ success: false, message: "Failed to save chat messages" });
+  }
+};
+
+export const deleteChat = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
+    if (!isValidId(req.params.id)) {
+      res.status(400).json({ success: false, message: "Invalid chat ID" });
+      return;
+    }
+    const result = await ChatModel.deleteOne({ _id: req.params.id, userId });
+
+    if (result.deletedCount === 0) {
+      res.status(404).json({ success: false, message: "Chat not found or already deleted" });
+      return;
+    }
+    res.status(200).json({ success: true, message: "Chat deleted successfully" });
+  } catch (error) {
+    console.error("Delete chat error:", error);
+    res.status(500).json({ success: false, message: "Failed to delete chat" });
   }
 };
