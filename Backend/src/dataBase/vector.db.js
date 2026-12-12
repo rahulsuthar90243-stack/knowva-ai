@@ -26,23 +26,24 @@ export async function vectorDB() {
         } else {
             console.log("Collection already exists, skipping creation.");
         }
+
+        const collection = await qdrant.getCollection("knowva_db");
+        const userIdIndex = collection.payload_schema?.userId;
+        if (!userIdIndex) {
+            await qdrant.createPayloadIndex("knowva_db", {
+                field_name: "userId",
+                field_schema: "keyword",
+                wait: true,
+            });
+            console.log("Created Qdrant userId payload index.");
+        } else if (userIdIndex.data_type !== "keyword") {
+            throw new Error(`Qdrant userId index must be keyword, received ${userIdIndex.data_type}`);
+        }
     } catch (err) {
         console.error("Could not create collection:", err);
+        throw err;
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
