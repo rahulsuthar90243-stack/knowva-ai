@@ -1,5 +1,7 @@
+import { apiFetch } from "./api";
+
 async function request(path, options = {}) {
-  const response = await fetch(`/api/chats${path}`, {
+  const response = await apiFetch(`/chats${path}`, {
     headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
   });

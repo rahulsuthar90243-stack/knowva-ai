@@ -1,3 +1,5 @@
+import { apiFetch } from "./api";
+
 export async function uploadFile(file) {
   if (!file || file.size === 0) {
     throw new Error('This file is empty. Choose a PDF that contains data and try again.');
@@ -6,7 +8,7 @@ export async function uploadFile(file) {
   const formData = new FormData();
   formData.append('document', file);
 
-  const response = await fetch('/api/upload', {
+  const response = await apiFetch('/upload', {
     method: 'POST',
     body: formData,
   });
@@ -20,7 +22,7 @@ export async function uploadFile(file) {
 }
 
 export async function getDocument() {
-  const response = await fetch('/api/files');
+  const response = await apiFetch('/files');
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result.success === false) {
@@ -41,7 +43,7 @@ export async function getDocument() {
 }
 
 export async function askQuestion(question) {
-  const response = await fetch('/api/ask', {
+  const response = await apiFetch('/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question }),
@@ -59,7 +61,7 @@ export async function askQuestion(question) {
 }
 
 export const deleteDocument = async (id) => {
-  const response = await fetch(`/api/files/${id}`, {
+  const response = await apiFetch(`/files/${id}`, {
     method: 'DELETE',
   });
   const result = await response.json().catch(() => ({}));
