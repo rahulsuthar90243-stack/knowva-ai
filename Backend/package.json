@@ -4,9 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "nodemon --watch server.js --watch app.ts --watch src --ext js,ts,json server.js"
-  },
+  "start": "tsx server.js",
+  "dev": "nodemon --watch server.js --watch app.ts --watch src --ext js,ts,json server.js"
+},
   "keywords": [],
   "author": "",
   "license": "ISC",
