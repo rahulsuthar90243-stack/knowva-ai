@@ -1,9 +1,12 @@
 // controllers/auth.controller.ts
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { OAuth2Client } from "google-auth-library";
 import userModel from "../models/user.model.ts";
 import type { Request, Response } from "express";
 import { config } from "dotenv";
+
+type RequestWithUserId = Request & { userId?: string };
 
 export const getUsers = async (_req: Request, res: Response) => {
   try {
@@ -15,7 +18,7 @@ export const getUsers = async (_req: Request, res: Response) => {
   }
 };
 
-export const getProfile = async (req: Request, res: Response) => {
+export const getProfile = async (req: RequestWithUserId, res: Response) => {
   try {
     const user = await userModel.findById(req.userId).select("username email");
     if (!user) return res.status(404).json({ message: "User not found." });
@@ -116,7 +119,7 @@ export const login = async (req: Request, res: Response) => {
       email: String(email).toLowerCase().trim(),
     });
 
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    if (!user?.password || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
@@ -144,6 +147,78 @@ export const login = async (req: Request, res: Response) => {
     return res
       .status(500)
       .json({ message: "Something went wrong. Try again." });
+  }
+};
+
+export const googleLogin = async (req: Request, res: Response) => {
+  const { credential } = req.body ?? {};
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const jwtSecret = process.env.JWT_SECRET;
+
+  if (!clientId) {
+    return res.status(503).json({ message: "Google sign-in is not configured." });
+  }
+  if (!jwtSecret) {
+    return res.status(500).json({ message: "Authentication is not configured." });
+  }
+  if (typeof credential !== "string" || !credential) {
+    return res.status(400).json({ message: "A Google credential is required." });
+  }
+
+  let googleUser;
+  try {
+    const ticket = await new OAuth2Client(clientId).verifyIdToken({
+      idToken: credential,
+      audience: clientId,
+    });
+    googleUser = ticket.getPayload();
+  } catch {
+    return res.status(401).json({ message: "Google sign-in could not be verified." });
+  }
+
+  if (!googleUser?.sub || !googleUser.email || googleUser.email_verified !== true) {
+    return res.status(401).json({ message: "Google did not provide a verified email address." });
+  }
+
+  try {
+    const email = googleUser.email.toLowerCase().trim();
+    let user = await userModel.findOne({ googleId: googleUser.sub });
+
+    if (!user) {
+      user = await userModel.findOne({ email });
+      if (user?.googleId && user.googleId !== googleUser.sub) {
+        return res.status(409).json({ message: "This account is linked to a different Google account." });
+      }
+    }
+
+    if (!user) {
+      user = await userModel.create({
+        username: googleUser.name?.trim() || email.split("@")[0],
+        email,
+        googleId: googleUser.sub,
+      });
+    } else {
+      user.googleId = googleUser.sub;
+      user.email = email;
+      if (googleUser.name?.trim()) user.username = googleUser.name.trim();
+      await user.save();
+    }
+
+    const token = jwt.sign({ id: user._id.toString() }, jwtSecret, { expiresIn: "1d" });
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+
+    return res.status(200).json({
+      message: "Google sign-in successful.",
+      user: { id: user._id, username: user.username, email: user.email },
+    });
+  } catch (error) {
+    console.error("Google sign-in error:", error);
+    return res.status(500).json({ message: "Could not sign in with Google. Try again." });
   }
 };
 
