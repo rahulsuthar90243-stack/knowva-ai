@@ -4,9 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-  "start": "tsx server.js",
-  "dev": "nodemon --watch server.js --watch app.ts --watch src --ext js,ts,json server.js"
-},
+    "start": "tsx server.js",
+    "dev": "nodemon --watch server.js --watch app.ts --watch src --ext js,ts,json server.js"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -19,6 +19,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "file": "^0.2.2",
+    "google-auth-library": "^11.4.0",
     "jsonwebtoken": "^9.0.3",
     "mammoth": "^1.13.0",
     "mongoose": "^9.13.1",
