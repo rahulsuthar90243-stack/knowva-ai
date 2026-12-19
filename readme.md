@@ -54,14 +54,14 @@ flowchart LR
   - **MongoDB** (via Mongoose) — User accounts, document metadata & chunk counts, and persistent chat threads/messages
   - **Qdrant** (via `@qdrant/js-client-rest`) — Vector storage and cosine similarity search with `userId` `keyword` payload indexing
 - **AI & Embeddings:** Google GenAI SDK (`@google/genai`) — `gemini-embedding-001` and `gemini-3.5-flash-lite`
-- **Authentication & Security:** `bcrypt` password hashing, `jsonwebtoken` (JWT) via HTTP-only `token` cookie or `Authorization: Bearer` header
+- **Authentication & Security:** `bcrypt` password hashing, Google ID-token verification, `jsonwebtoken` (JWT) via HTTP-only `token` cookie or `Authorization: Bearer` header
 - **DevOps & Containers:** Docker (`Backend/dockerfile`, `mongodb.yaml`) and GitHub Actions workflows (`.github/workflows/docker-publish.yml`, `Backend/.github/workflows/docker-build.yml`)
 
 ---
 
 ## Features
 
-- **Account Authentication:** Register and sign in with email and password. Authenticated API requests accept an HTTP-only JWT cookie or a Bearer token.
+- **Account Authentication:** Register and sign in with email/password or Google. Authenticated API requests accept an HTTP-only JWT cookie or a Bearer token.
 - **Document Upload & Indexing:** Upload PDF, DOCX, and TXT files up to 50 MB. The backend extracts text, chunks it, generates 3072-dim embeddings with Gemini, and indexes the vectors in Qdrant.
 - **Document Library:** Search and filter uploaded documents by filename and file type, and inspect file sizes and indexed chunk counts.
 - **Context-Aware Q&A:** Ask questions against your own indexed documents. Knowva embeds your query, retrieves the closest semantic match from Qdrant, and generates a grounded answer with Gemini.
@@ -94,9 +94,28 @@ JWT_SECRET=replace-with-a-long-random-secret
 QDRANT_URL=https://your-qdrant-instance
 QDRANT_API_KEY=your-qdrant-api-key
 GOOGLE_API_KEY=your-google-ai-api-key
+GOOGLE_CLIENT_ID=your-google-oauth-web-client-id
 ```
 
 `JWT_SECRET` is required for registration and authentication. The Gemini API key variable is `GOOGLE_API_KEY`. On startup, the backend connects to MongoDB and Qdrant, creates the `knowva_db` collection (`size: 3072`, `Cosine` distance) if needed, and ensures the `userId` `keyword` payload index exists.
+
+### Set up Google sign-in
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or select a project, configure the OAuth consent screen, and create an OAuth client ID with application type **Web application**.
+2. Add your frontend origins to **Authorized JavaScript origins** (for example, `http://localhost:5173` and your deployed frontend URL). This app uses Google Identity Services ID tokens, so no redirect URI is required.
+3. Set the same client ID in `Backend/.env` as `GOOGLE_CLIENT_ID` and in `Frontend/.env` as `VITE_GOOGLE_CLIENT_ID`:
+
+   ```env
+   # Backend/.env
+   GOOGLE_CLIENT_ID=your-google-oauth-web-client-id
+   ```
+
+   ```env
+   # Frontend/.env
+   VITE_GOOGLE_CLIENT_ID=your-google-oauth-web-client-id
+   ```
+
+The backend verifies each Google ID token against `GOOGLE_CLIENT_ID` and only signs in users with a verified Google email. Existing accounts with the same verified email are linked to that Google identity. Keep environment files and secrets out of source control; restart the backend and frontend after changing these values.
 
 To start the sample MongoDB and Mongo Express services from the repository root:
 
@@ -140,6 +159,7 @@ All endpoints are served by the backend. Except for registration and login, the 
 | --- | --- | --- |
 | `POST` | `/api/auth/register` | Create an account. JSON: `username`, `email`, `password` (at least 8 characters and a number or symbol). |
 | `POST` | `/api/auth/login` | Sign in. JSON: `email`, `password`. Sets the HTTP-only `token` cookie. |
+| `POST` | `/api/auth/google` | Sign in or register with Google. JSON: `credential` (Google Identity Services ID token). Sets the HTTP-only `token` cookie. |
 | `POST` | `/api/auth/logout` | Clear the session cookie. |
 | `GET` | `/api/auth/profile` | Get the signed-in user's profile. |
 | `GET` | `/api/users` | List usernames and emails (authenticated). |
