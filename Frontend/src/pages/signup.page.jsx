@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { loginUser, registerUser } from "../services/userService";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { loginUser, loginWithGoogle, registerUser } from "../services/userService";
+
+const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 const styles = `
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
@@ -56,22 +58,14 @@ const styles = `
   border-radius: 12px;
 }
 
-.kv-google {
+.kv-google-container {
   width: 100%;
-  height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  background: #1a2331;
-  border: 1px solid #2b374a;
-  border-radius: 6px;
-  color: #f1f5f9;
-  font: 700 12px 'Plus Jakarta Sans', sans-serif;
-  cursor: pointer;
-  transition: background 0.15s;
+  min-height: 42px;
 }
-.kv-google:hover { background: #212c3d; }
+.kv-google-container[aria-disabled="true"] { opacity: 0.6; pointer-events: none; }
 
 .kv-divider {
   display: flex;
@@ -218,7 +212,7 @@ const styles = `
   .kv-logo { width: 44px; height: 44px; border-radius: 12px; margin-bottom: 20px; }
   .kv-title { font-size: 26px; }
   .kv-subtitle { font-size: 13px; margin: 10px 0 30px; }
-  .kv-google { height: 44px; font-size: 14px; gap: 10px; border-radius: 8px; }
+  .kv-google-container { min-height: 44px; }
   .kv-divider { font-size: 12px; margin: 20px 0 18px; }
   .kv-field { margin-bottom: 16px; }
   .kv-label { font-size: 12px; margin-bottom: 7px; }
@@ -245,15 +239,6 @@ const SparkleIcon = () => (
   </svg>
 );
 
-const GoogleIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true">
-    <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
-    <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.5-4.2 7-10.3 7-17.6z" />
-    <path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z" />
-    <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
-  </svg>
-);
-
 const EyeIcon = ({ off }) => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {off ? (
@@ -277,7 +262,84 @@ export default function Register({ onAuthenticated }) {
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [success, setSuccess] = useState("");
+  const googleButtonRef = useRef(null);
+
+  const handleGoogleCredential = useCallback(async (response) => {
+    if (!response?.credential) {
+      setErrors((prev) => ({ ...prev, google: "Google did not return a sign-in credential. Please try again." }));
+      return;
+    }
+
+    setGoogleLoading(true);
+    setErrors((prev) => ({ ...prev, google: undefined }));
+    try {
+      const result = await loginWithGoogle(response.credential);
+      onAuthenticated?.(result.user || result);
+    } catch (error) {
+      setErrors((prev) => ({ ...prev, google: error.message || "Could not sign in with Google. Please try again." }));
+    } finally {
+      setGoogleLoading(false);
+    }
+  }, [onAuthenticated]);
+
+  useEffect(() => {
+    if (!googleClientId) return undefined;
+
+    let cancelled = false;
+    let observer;
+    let script;
+    let renderedWidth = 0;
+
+    const renderGoogleButton = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) return;
+      const width = Math.min(390, Math.floor(googleButtonRef.current.clientWidth));
+      if (width < 200 || width === renderedWidth) return;
+      renderedWidth = width;
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        theme: "filled_black",
+        size: "large",
+        text: "continue_with",
+        shape: "rect",
+        width,
+      });
+    };
+
+    const initializeGoogleSignIn = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: handleGoogleCredential,
+      });
+      renderGoogleButton();
+      observer = new ResizeObserver(renderGoogleButton);
+      observer.observe(googleButtonRef.current);
+    };
+
+    const onScriptError = () => {
+      setErrors((prev) => ({ ...prev, google: "Google sign-in could not load. Check your connection and try again." }));
+    };
+
+    if (window.google?.accounts?.id) {
+      initializeGoogleSignIn();
+    } else {
+      script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      script.addEventListener("load", initializeGoogleSignIn);
+      script.addEventListener("error", onScriptError);
+      document.head.appendChild(script);
+    }
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+      script?.removeEventListener("load", initializeGoogleSignIn);
+      script?.removeEventListener("error", onScriptError);
+    };
+  }, [handleGoogleCredential]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -317,11 +379,6 @@ export default function Register({ onAuthenticated }) {
     }
   };
 
-  const handleGoogle = () => {
-    // TODO: hook up Google OAuth here
-    console.log("Continue with Google");
-  };
-
   return (
     <>
       <style>{styles}</style>
@@ -333,10 +390,10 @@ export default function Register({ onAuthenticated }) {
         <p className="kv-subtitle">Upload PDF, DOCX, and TXT files for cited AI answers.</p>
 
         <div className="kv-card">
-          <button type="button" className="kv-google" onClick={handleGoogle}>
-            <GoogleIcon />
-            Continue with Google
-          </button>
+          {googleClientId
+            ? <div className="kv-google-container" ref={googleButtonRef} aria-disabled={loading || googleLoading} />
+            : <p className="kv-error" role="alert">Google sign-in is not configured for this application.</p>}
+          {errors.google && <p className="kv-error" role="alert">{errors.google}</p>}
 
           <div className="kv-divider">{isLogin ? "sign in with email" : "or register with email"}</div>
 
@@ -413,8 +470,8 @@ export default function Register({ onAuthenticated }) {
             {errors.submit && <p className="kv-error" role="alert">{errors.submit}</p>}
             {success && <p className="kv-success" role="status">{success}</p>}
 
-            <button type="submit" className="kv-submit" disabled={loading}>
-              {loading ? (isLogin ? "Signing in…" : "Creating account…") : (isLogin ? "Sign In" : "Create Account")}
+            <button type="submit" className="kv-submit" disabled={loading || googleLoading}>
+              {googleLoading ? "Signing in with Google…" : loading ? (isLogin ? "Signing in…" : "Creating account…") : (isLogin ? "Sign In" : "Create Account")}
             </button>
           </form>
         </div>
