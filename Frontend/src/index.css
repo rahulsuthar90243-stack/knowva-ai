@@ -34,7 +34,8 @@
 .dot.green { background: var(--green); box-shadow: 0 0 10px #10c99577; } .dot.amber { background: var(--amber); }
 
 .app { display: grid; grid-template-columns: 260px minmax(420px, 1fr) 310px; height: min(calc(100dvh - 36px), 1120px); min-height: min(680px, calc(100dvh - 36px)); max-width: 1680px; margin: 18px auto; background: #070c1a; border: 1px solid #2b2952; border-radius: 20px; overflow: hidden; box-shadow: 0 28px 100px #0008, 0 0 0 1px #4c359922; }
-.auth-loading { min-height: 100vh; display: grid; place-items: center; color: #cbd5e1; background: #07111f; font: 600 14px 'DM Sans', sans-serif; }
+.auth-loading { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px; color: #cbd5e1; background: #07111f; font: 600 14px 'DM Sans', sans-serif; text-align: center; }
+.auth-loading::after { content: 'The free server may take up to a minute to wake. If you already have an account, it will open automatically. You do not need to sign up again.'; max-width: 420px; color: #94a3b8; font-size: 13px; font-weight: 400; line-height: 1.6; }
 /* Sidebar */
 .sidebar { display: flex; flex-direction: column; min-width: 0; }
 
