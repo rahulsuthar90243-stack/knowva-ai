@@ -38,6 +38,13 @@ const loginUser = async (credentials) => {
   });
 }
 
+const loginWithGoogle = async (credential) => {
+  return await apiRequest("/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ credential }),
+  });
+}
+
 const logoutUser = async () => {
   return await apiRequest("/auth/logout", {
     method: "POST",
@@ -49,4 +56,4 @@ const getUserProfile = async () => {
   });
 }
 
-export { registerUser, loginUser, logoutUser, getUserProfile };
+export { registerUser, loginUser, loginWithGoogle, logoutUser, getUserProfile };
