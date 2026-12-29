@@ -5,7 +5,6 @@
 Knowva AI is an AI-powered **Retrieval-Augmented Generation (RAG)** knowledge assistant that lets users upload documents and ask natural-language questions about their contents. It combines a React 19 workspace with an Express 5 API, **MongoDB** for user accounts, document metadata, and chat history, **Qdrant** as the vector database for semantic search, and **Google Gemini** for dense vector embeddings and context-grounded answer generation.
 
 ---
-
 ## Core AI & RAG Architecture
 
 Knowva AI implements an end-to-end **RAG (Retrieval-Augmented Generation)** pipeline split into two stages: **Document Ingestion (Indexing)** and **Semantic Retrieval & Generation (Querying)**.
