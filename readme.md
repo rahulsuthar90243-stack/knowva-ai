@@ -9,6 +9,7 @@ Knowva AI is an AI-powered **Retrieval-Augmented Generation (RAG)** knowledge as
 
 Knowva AI implements an end-to-end **RAG (Retrieval-Augmented Generation)** pipeline split into two stages: **Document Ingestion (Indexing)** and **Semantic Retrieval & Generation (Querying)**.
 
+
 ```mermaid
 flowchart LR
   subgraph Ingestion["1. Document Ingestion & Indexing"]
